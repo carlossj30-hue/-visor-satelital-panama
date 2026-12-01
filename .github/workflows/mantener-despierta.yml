@@ -1,0 +1,47 @@
+# Visita la app cada 6 horas con un navegador real para que no se duerma
+# (Streamlit la duerme tras 12 horas sin visitas).
+# Guardar en el repositorio como: .github/workflows/mantener-despierta.yml
+name: Mantener app despierta
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+jobs:
+  visitar:
+    runs-on: ubuntu-latest
+    env:
+      APP_URL: "https://visor-satelital-panama.streamlit.app"   # <-- cambia esto por el enlace de tu app
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar navegador
+        run: |
+          pip install playwright
+          playwright install --with-deps chromium
+      - name: Visitar la app
+        run: |
+          cat > visitar.py <<'PY'
+          import os
+          from playwright.sync_api import sync_playwright
+
+          url = os.environ["APP_URL"]
+          with sync_playwright() as p:
+              b = p.chromium.launch()
+              pg = b.new_page()
+              pg.goto(url, timeout=120000)
+              pg.wait_for_timeout(8000)
+              despertada = False
+              for fr in pg.frames:
+                  btn = fr.get_by_role("button", name="Yes, get this app back up!")
+                  if btn.count():
+                      btn.first.click()
+                      despertada = True
+                      break
+              print("La app estaba dormida y se despertó" if despertada else "La app ya estaba despierta")
+              pg.wait_for_timeout(60000 if despertada else 20000)
+              b.close()
+          PY
+          python visitar.py
